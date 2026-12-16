@@ -51,8 +51,12 @@ fun GameScreen(
     onBackToMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var gameState by remember(level.id) { mutableStateOf(GameEngine.newGame(level, bestScore)) }
+    var gameState by remember { mutableStateOf(GameEngine.newGame(level, bestScore)) }
     val currentGameState by rememberUpdatedState(gameState)
+
+    LaunchedEffect(level.id) {
+        gameState = GameEngine.newGame(level, bestScore)
+    }
 
     LaunchedEffect(gameState.score) {
         onScoreUpdate(gameState.score)
@@ -142,7 +146,7 @@ fun GameScreen(
                     .aspectRatio(1f)
                     .background(Color(0xFFD8CFC4), shape = RoundedCornerShape(12.dp))
                     .padding(8.dp)
-                    .pointerInput(Unit) {
+                    .pointerInput(level.id) {
                         var totalDragX = 0f
                         var totalDragY = 0f
                         var hasMovedInCurrentDrag = false
@@ -281,7 +285,7 @@ private fun GameCell(cell: Cell, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(6.dp)
 
     val (bgColor, borderStroke) = when (cell.type) {
-        CellType.EMPTY -> Pair(Color(0xFFEAE2D6), null)
+        CellType.EMPTY -> Pair(Color(0xFFE0D6C8), null)
         CellType.OBSTACLE -> Pair(Color(0xFF6E655F), null)
         CellType.FROZEN -> Pair(Color(0xFFDCE9EE), BorderStroke(2.dp, Color(0xFF7FA9BA)))
         CellType.NORMAL -> Pair(getNormalTileBgColor(cell.value), null)
@@ -334,8 +338,8 @@ private fun GameCell(cell: Cell, modifier: Modifier = Modifier) {
 
 private fun getNormalTileBgColor(value: Int): Color {
     return when (value) {
-        2 -> Color(0xFFF2EFE9)
-        4 -> Color(0xFFEBE3D5)
+        2 -> Color(0xFFF7F2EA)
+        4 -> Color(0xFFEDD5B3)
         8 -> Color(0xFFE4CBB4)
         16 -> Color(0xFFDBB198)
         32 -> Color(0xFFD1977D)

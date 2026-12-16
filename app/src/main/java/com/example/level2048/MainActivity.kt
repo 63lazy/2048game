@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,38 +52,40 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(innerPadding)
                         )
                     } else {
-                        val levelConfig = LevelRepository.getLevel(activeLevelId)
-                        val currentBestScore = bestScores[activeLevelId] ?: 0
+                        key(activeLevelId) {
+                            val levelConfig = LevelRepository.getLevel(activeLevelId)
+                            val currentBestScore = bestScores[activeLevelId] ?: 0
 
-                        GameScreen(
-                            level = levelConfig,
-                            bestScore = currentBestScore,
-                            hasNextLevel = activeLevelId < 6,
-                            onScoreUpdate = { score ->
-                                val oldBest = bestScores[activeLevelId] ?: 0
-                                if (score > oldBest) {
-                                    bestScores = bestScores + (activeLevelId to score)
-                                    progressStorage.saveBestScore(activeLevelId, score)
-                                }
-                            },
-                            onLevelWon = {
-                                val newCompleted = completedLevels + activeLevelId
-                                val newUnlocked = maxOf(unlockedMaxLevel, (activeLevelId + 1).coerceAtMost(6))
-                                completedLevels = newCompleted
-                                unlockedMaxLevel = newUnlocked
-                                progressStorage.saveCompletedLevels(newCompleted)
-                                progressStorage.saveUnlockedMaxLevel(newUnlocked)
-                            },
-                            onNextLevel = {
-                                if (activeLevelId < 6) {
-                                    currentLevelId = activeLevelId + 1
-                                }
-                            },
-                            onBackToMenu = {
-                                currentLevelId = null
-                            },
-                            modifier = Modifier.padding(innerPadding)
-                        )
+                            GameScreen(
+                                level = levelConfig,
+                                bestScore = currentBestScore,
+                                hasNextLevel = activeLevelId < 6,
+                                onScoreUpdate = { score ->
+                                    val oldBest = bestScores[activeLevelId] ?: 0
+                                    if (score > oldBest) {
+                                        bestScores = bestScores + (activeLevelId to score)
+                                        progressStorage.saveBestScore(activeLevelId, score)
+                                    }
+                                },
+                                onLevelWon = {
+                                    val newCompleted = completedLevels + activeLevelId
+                                    val newUnlocked = maxOf(unlockedMaxLevel, (activeLevelId + 1).coerceAtMost(6))
+                                    completedLevels = newCompleted
+                                    unlockedMaxLevel = newUnlocked
+                                    progressStorage.saveCompletedLevels(newCompleted)
+                                    progressStorage.saveUnlockedMaxLevel(newUnlocked)
+                                },
+                                onNextLevel = {
+                                    if (activeLevelId < 6) {
+                                        currentLevelId = activeLevelId + 1
+                                    }
+                                },
+                                onBackToMenu = {
+                                    currentLevelId = null
+                                },
+                                modifier = Modifier.padding(innerPadding)
+                            )
+                        }
                     }
                 }
             }
