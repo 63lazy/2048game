@@ -12,16 +12,27 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -29,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 @Composable
 fun LevelSelectScreen(
@@ -36,6 +48,7 @@ fun LevelSelectScreen(
     completedLevels: Set<Int>,
     bestScores: Map<Int, Int>,
     isDemoUnlockAll: Boolean,
+    analyticsTracker: AnalyticsTracker,
     onToggleDemoUnlock: () -> Unit,
     onSelectLevel: (LevelConfig) -> Unit,
     modifier: Modifier = Modifier
@@ -43,6 +56,9 @@ fun LevelSelectScreen(
     val levels = LevelRepository.levels
     val unlockedCount = unlockedMaxLevel.coerceAtMost(6)
     val completedCount = completedLevels.size
+
+    var showDashboardDialog by remember { mutableStateOf(false) }
+    var statsList by remember { mutableStateOf<List<LevelAnalytics>>(emptyList()) }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -81,29 +97,54 @@ fun LevelSelectScreen(
                         )
                     }
 
-                    // Demo Unlock All Pill Button (Top Right)
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .background(
-                                color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFFFFDF9),
-                                shape = RoundedCornerShape(20.dp)
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFE8DFD3),
-                                shape = RoundedCornerShape(20.dp)
-                            )
-                            .clickable(onClick = onToggleDemoUnlock)
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center
+                    // Action Pill Buttons (Top Right)
+                    Row(
+                        modifier = Modifier.align(Alignment.TopEnd),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = if (isDemoUnlockAll) "全解锁 ON" else "全解锁",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isDemoUnlockAll) Color.White else Color(0xFF8C7E70)
-                        )
+                        // Dashboard Pill Button
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFFFFFDF9), shape = RoundedCornerShape(20.dp))
+                                .border(1.dp, Color(0xFFE8DFD3), shape = RoundedCornerShape(20.dp))
+                                .clickable {
+                                    statsList = analyticsTracker.getAllStats()
+                                    showDashboardDialog = true
+                                }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "数据看板",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF4A3F35)
+                            )
+                        }
+
+                        // Demo Unlock Pill Button
+                        Box(
+                            modifier = Modifier
+                                .background(
+                                    color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFFFFDF9),
+                                    shape = RoundedCornerShape(20.dp)
+                                )
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFE8DFD3),
+                                    shape = RoundedCornerShape(20.dp)
+                                )
+                                .clickable(onClick = onToggleDemoUnlock)
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (isDemoUnlockAll) "全解锁 ON" else "全解锁",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (isDemoUnlockAll) Color.White else Color(0xFF8C7E70)
+                            )
+                        }
                     }
                 }
 
@@ -176,6 +217,157 @@ fun LevelSelectScreen(
                     )
                 }
             }
+        }
+
+        // Dashboard Dialog
+        if (showDashboardDialog) {
+            val totalStarts = statsList.sumOf { it.starts }
+            val totalWins = statsList.sumOf { it.wins }
+            val totalWinRateStr = if (totalStarts > 0) {
+                String.format(Locale.US, "%.1f%%", totalWins * 100f / totalStarts)
+            } else "0.0%"
+            val totalMerges = statsList.sumOf { it.merges }
+            val totalIceBroken = statsList.sumOf { it.iceBroken }
+            val totalUndos = statsList.sumOf { it.undosUsed }
+
+            AlertDialog(
+                onDismissRequest = { showDashboardDialog = false },
+                containerColor = Color(0xFFFFFDF9),
+                title = {
+                    Text(
+                        text = "数据看板 · 闯关统计",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF4A3F35)
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Overview Card
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF6F0)),
+                            border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "数据总览",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF4A3F35)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(text = "总开局: $totalStarts", fontSize = 12.sp, color = Color(0xFF8C7E70))
+                                    Text(text = "总通关: $totalWins", fontSize = 12.sp, color = Color(0xFF8C7E70))
+                                    Text(text = "总胜率: $totalWinRateStr", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color(0xFF7A9E7E))
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(text = "累计合并: $totalMerges", fontSize = 12.sp, color = Color(0xFF8C7E70))
+                                    Text(text = "累计破冰: $totalIceBroken", fontSize = 12.sp, color = Color(0xFF5C8D9E))
+                                    Text(text = "累计撤回: $totalUndos", fontSize = 12.sp, color = Color(0xFFC97B63))
+                                }
+                            }
+                        }
+
+                        Text(
+                            text = "分关明细",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4A3F35)
+                        )
+
+                        // Scrollable List of per-level stats
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (stat in statsList) {
+                                val level = LevelRepository.getLevel(stat.levelId)
+                                val winRateStr = String.format(Locale.US, "%.1f%%", stat.winRatePercent)
+                                val avgMovesStr = String.format(Locale.US, "%.1f", stat.avgRemainingMoves)
+
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFDF9)),
+                                    border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(
+                                                text = "第 ${stat.levelId} 关 · ${level.name}",
+                                                fontSize = 13.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF4A3F35)
+                                            )
+                                            Text(
+                                                text = "胜率 $winRateStr",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color(0xFF7A9E7E)
+                                            )
+                                        }
+                                        Text(
+                                            text = "尝试: ${stat.starts} | 通关: ${stat.wins} | 失败: ${stat.fails} | 重开: ${stat.restarts}",
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF8C7E70)
+                                        )
+                                        Text(
+                                            text = "均余步数: $avgMovesStr | 破冰: ${stat.iceBroken} | 撤回: ${stat.undosUsed}",
+                                            fontSize = 11.sp,
+                                            color = Color(0xFF8C7E70)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    OutlinedButton(
+                        onClick = {
+                            analyticsTracker.clearAll()
+                            statsList = analyticsTracker.getAllStats()
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFC95B48)),
+                        border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(text = "清空统计", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                },
+                dismissButton = {
+                    Button(
+                        onClick = { showDashboardDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7A66)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(text = "关闭", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            )
         }
     }
 }

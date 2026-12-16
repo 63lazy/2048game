@@ -56,6 +56,7 @@ fun GameScreen(
     level: LevelConfig,
     bestScore: Int,
     hasNextLevel: Boolean,
+    analyticsTracker: AnalyticsTracker,
     onScoreUpdate: (Int) -> Unit,
     onLevelWon: () -> Unit,
     onNextLevel: () -> Unit,
@@ -65,6 +66,7 @@ fun GameScreen(
     var gameState by remember { mutableStateOf(GameEngine.newGame(level, bestScore)) }
     var previousState by remember { mutableStateOf<GameState?>(null) }
     var undoRemaining by remember { mutableIntStateOf(1) }
+    var hasReportedEndForSession by remember { mutableStateOf(false) }
 
     val boardShakeX = remember { Animatable(0f) }
     val boardShakeY = remember { Animatable(0f) }
@@ -113,6 +115,9 @@ fun GameScreen(
         shakeIntensity = 0f
         boardShakeX.snapTo(0f)
         boardShakeY.snapTo(0f)
+
+        hasReportedEndForSession = false
+        analyticsTracker.trackLevelStart(level.id)
     }
 
     LaunchedEffect(gameState.score) {
@@ -161,7 +166,14 @@ fun GameScreen(
                 )
 
                 Button(
-                    onClick = { resetGame() },
+                    onClick = {
+                        if (gameState.status == GameStatus.PLAYING && gameState.movesUsed > 0) {
+                            analyticsTracker.trackLevelRestart(level.id)
+                        }
+                        resetGame()
+                        hasReportedEndForSession = false
+                        analyticsTracker.trackLevelStart(level.id)
+                    },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7A66)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
@@ -239,6 +251,7 @@ fun GameScreen(
                     onClick = {
                         val prev = previousState
                         if (prev != null && canUndo) {
+                            analyticsTracker.trackUndoUsed(level.id)
                             gameState = prev
                             previousState = null
                             undoRemaining = 0
@@ -314,9 +327,23 @@ fun GameScreen(
                                             hasMovedInCurrentDrag = true
 
                                             val feedback = nextState.lastFeedback
+                                            if (feedback.mergeCount > 0 || feedback.iceBrokenCount > 0) {
+                                                analyticsTracker.trackMoveResult(level.id, feedback.mergeCount, feedback.iceBrokenCount)
+                                            }
+
                                             val isIceBroken = feedback.iceBrokenCount > 0
                                             val isWon = nextState.status == GameStatus.WON
+                                            val isLost = nextState.status == GameStatus.LOST
                                             val maxVal = feedback.maxMergedValue
+
+                                            if (isWon && !hasReportedEndForSession) {
+                                                hasReportedEndForSession = true
+                                                analyticsTracker.trackLevelWin(level.id, nextState.remainingMoves, nextState.score)
+                                            } else if (isLost && !hasReportedEndForSession) {
+                                                hasReportedEndForSession = true
+                                                val reason = if (nextState.remainingMoves <= 0) "out_of_moves" else "no_valid_moves"
+                                                analyticsTracker.trackLevelFail(level.id, reason)
+                                            }
 
                                             if (isWon || isIceBroken) {
                                                 shakeIntensity = 20f
@@ -376,6 +403,8 @@ fun GameScreen(
                                 onNextLevel()
                             } else {
                                 resetGame()
+                                hasReportedEndForSession = false
+                                analyticsTracker.trackLevelStart(level.id)
                             }
                         },
                         secondaryButtonText = "返回选关",
@@ -389,6 +418,8 @@ fun GameScreen(
                         primaryButtonText = "再试一次",
                         onPrimaryClick = {
                             resetGame()
+                            hasReportedEndForSession = false
+                            analyticsTracker.trackLevelStart(level.id)
                         },
                         secondaryButtonText = "返回选关",
                         onSecondaryClick = onBackToMenu

@@ -24,6 +24,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             Level2048Theme {
                 val progressStorage = remember { ProgressStorage(applicationContext) }
+                val analyticsTracker = remember { AnalyticsTracker(applicationContext) }
 
                 var currentLevelId by remember { mutableStateOf<Int?>(null) }
                 var unlockedMaxLevel by remember { mutableIntStateOf(progressStorage.loadUnlockedMaxLevel()) }
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
                             completedLevels = completedLevels,
                             bestScores = bestScores,
                             isDemoUnlockAll = isDemoUnlockAll,
+                            analyticsTracker = analyticsTracker,
                             onToggleDemoUnlock = {
                                 isDemoUnlockAll = !isDemoUnlockAll
                             },
@@ -60,6 +62,7 @@ class MainActivity : ComponentActivity() {
                                 level = levelConfig,
                                 bestScore = currentBestScore,
                                 hasNextLevel = activeLevelId < 6,
+                                analyticsTracker = analyticsTracker,
                                 onScoreUpdate = { score ->
                                     val oldBest = bestScores[activeLevelId] ?: 0
                                     if (score > oldBest) {
