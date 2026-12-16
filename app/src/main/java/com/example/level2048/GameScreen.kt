@@ -1,5 +1,8 @@
 package com.example.level2048
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,6 +10,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -33,11 +39,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @Composable
@@ -52,10 +63,56 @@ fun GameScreen(
     modifier: Modifier = Modifier
 ) {
     var gameState by remember { mutableStateOf(GameEngine.newGame(level, bestScore)) }
+    var previousState by remember { mutableStateOf<GameState?>(null) }
+    var undoRemaining by remember { mutableIntStateOf(1) }
+
+    val boardShakeX = remember { Animatable(0f) }
+    val boardShakeY = remember { Animatable(0f) }
+    var shakeTrigger by remember { mutableIntStateOf(0) }
+    var shakeIntensity by remember { mutableFloatStateOf(0f) }
+
     val currentGameState by rememberUpdatedState(gameState)
+    val haptic = LocalHapticFeedback.current
+
+    val resetGame = {
+        gameState = GameEngine.newGame(level, gameState.bestScore)
+        previousState = null
+        undoRemaining = 1
+        shakeTrigger = 0
+        shakeIntensity = 0f
+    }
+
+    LaunchedEffect(shakeTrigger) {
+        if (shakeTrigger > 0) {
+            val intensity = shakeIntensity
+            coroutineScope {
+                launch {
+                    boardShakeX.snapTo(0f)
+                    boardShakeX.animateTo(intensity, tween(30))
+                    boardShakeX.animateTo(-intensity, tween(30))
+                    boardShakeX.animateTo(intensity * 0.6f, tween(30))
+                    boardShakeX.animateTo(-intensity * 0.35f, tween(30))
+                    boardShakeX.animateTo(0f, tween(40))
+                }
+                launch {
+                    boardShakeY.snapTo(0f)
+                    boardShakeY.animateTo(intensity * 0.25f, tween(30))
+                    boardShakeY.animateTo(-intensity * 0.25f, tween(30))
+                    boardShakeY.animateTo(intensity * 0.15f, tween(30))
+                    boardShakeY.animateTo(0f, tween(70))
+                }
+            }
+        }
+    }
 
     LaunchedEffect(level.id) {
         gameState = GameEngine.newGame(level, bestScore)
+        previousState = null
+        undoRemaining = 1
+        shakeTrigger = 0
+        shakeIntensity = 0f
+        boardShakeX.snapTo(0f)
+        boardShakeY.snapTo(0f)
     }
 
     LaunchedEffect(gameState.score) {
@@ -104,9 +161,7 @@ fun GameScreen(
                 )
 
                 Button(
-                    onClick = {
-                        gameState = GameEngine.newGame(level, gameState.bestScore)
-                    },
+                    onClick = { resetGame() },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7A66)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
@@ -139,9 +194,81 @@ fun GameScreen(
                 )
             }
 
+            // Micro-tip & Undo Row (Fixed 28.dp height to prevent layout jumps)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(28.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    val feedback = gameState.lastFeedback
+                    when {
+                        gameState.moveSeq > 0 && feedback.iceBrokenCount > 0 -> {
+                            Text(
+                                text = "❄ 破冰成功！合成 ${feedback.maxMergedValue}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF5C8D9E)
+                            )
+                        }
+                        gameState.moveSeq > 0 && feedback.maxMergedValue >= 64 -> {
+                            Text(
+                                text = "✨ 精彩合成 ${feedback.maxMergedValue}！",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFC97B63)
+                            )
+                        }
+                        else -> {
+                            Text(
+                                text = level.subtitle,
+                                fontSize = 13.sp,
+                                color = Color(0xFF8C7E70)
+                            )
+                        }
+                    }
+                }
+
+                val canUndo = gameState.status == GameStatus.PLAYING && undoRemaining > 0 && previousState != null
+                OutlinedButton(
+                    onClick = {
+                        val prev = previousState
+                        if (prev != null && canUndo) {
+                            gameState = prev
+                            previousState = null
+                            undoRemaining = 0
+                        }
+                    },
+                    enabled = canUndo,
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = Color(0xFF4A3F35),
+                        disabledContentColor = Color(0xFFA89F91)
+                    ),
+                    border = BorderStroke(1.dp, if (canUndo) Color(0xFFE8DFD3) else Color(0xFFF0EAE1)),
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(28.dp)
+                ) {
+                    Text(
+                        text = "撤回 ($undoRemaining)",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
             // Middle: 4x4 Grid Board (Symmetrical Padding & Aspect Ratio)
             Box(
                 modifier = Modifier
+                    .graphicsLayer {
+                        translationX = boardShakeX.value
+                        translationY = boardShakeY.value
+                    }
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .background(Color(0xFFD8CFC4), shape = RoundedCornerShape(12.dp))
@@ -179,8 +306,30 @@ fun GameScreen(
                                         } else {
                                             if (totalDragY > 0) Direction.DOWN else Direction.UP
                                         }
-                                        gameState = GameEngine.move(currentGameState, direction)
-                                        hasMovedInCurrentDrag = true
+
+                                        val nextState = GameEngine.move(currentGameState, direction)
+                                        if (nextState != currentGameState) {
+                                            previousState = currentGameState
+                                            gameState = nextState
+                                            hasMovedInCurrentDrag = true
+
+                                            val feedback = nextState.lastFeedback
+                                            val isIceBroken = feedback.iceBrokenCount > 0
+                                            val isWon = nextState.status == GameStatus.WON
+                                            val maxVal = feedback.maxMergedValue
+
+                                            if (isWon || isIceBroken) {
+                                                shakeIntensity = 20f
+                                                shakeTrigger++
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            } else if (maxVal >= 64) {
+                                                shakeIntensity = 14f
+                                                shakeTrigger++
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            } else if (feedback.mergeCount > 0) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -202,8 +351,11 @@ fun GameScreen(
                         ) {
                             for (c in 0 until 4) {
                                 val cell = gameState.board[r][c]
+                                val isMerged = Pair(r, c) in gameState.lastFeedback.mergedCells
                                 GameCell(
                                     cell = cell,
+                                    isMerged = isMerged,
+                                    moveSeq = gameState.moveSeq,
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight()
@@ -223,7 +375,7 @@ fun GameScreen(
                             if (hasNextLevel) {
                                 onNextLevel()
                             } else {
-                                gameState = GameEngine.newGame(level, gameState.bestScore)
+                                resetGame()
                             }
                         },
                         secondaryButtonText = "返回选关",
@@ -236,7 +388,7 @@ fun GameScreen(
                         message = "$reason\n最终得分: ${gameState.score}",
                         primaryButtonText = "再试一次",
                         onPrimaryClick = {
-                            gameState = GameEngine.newGame(level, gameState.bestScore)
+                            resetGame()
                         },
                         secondaryButtonText = "返回选关",
                         onSecondaryClick = onBackToMenu
@@ -281,7 +433,22 @@ private fun InfoCard(label: String, value: String, valueColor: Color, modifier: 
 }
 
 @Composable
-private fun GameCell(cell: Cell, modifier: Modifier = Modifier) {
+private fun GameCell(
+    cell: Cell,
+    isMerged: Boolean,
+    moveSeq: Int,
+    modifier: Modifier = Modifier
+) {
+    val scale = remember { Animatable(1f) }
+
+    LaunchedEffect(moveSeq) {
+        if (isMerged && moveSeq > 0) {
+            scale.snapTo(1f)
+            scale.animateTo(1.14f, animationSpec = tween(80))
+            scale.animateTo(1f, animationSpec = spring(dampingRatio = 0.55f))
+        }
+    }
+
     val shape = RoundedCornerShape(6.dp)
 
     val (bgColor, borderStroke) = when (cell.type) {
@@ -293,6 +460,10 @@ private fun GameCell(cell: Cell, modifier: Modifier = Modifier) {
 
     Box(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
             .background(color = bgColor, shape = shape)
             .then(
                 if (borderStroke != null) Modifier.border(borderStroke, shape) else Modifier

@@ -10,13 +10,22 @@ enum class GameStatus {
     PLAYING, WON, LOST
 }
 
+data class MoveFeedback(
+    val mergeCount: Int = 0,
+    val iceBrokenCount: Int = 0,
+    val mergedCells: Set<Pair<Int, Int>> = emptySet(),
+    val maxMergedValue: Int = 0
+)
+
 data class GameState(
     val level: LevelConfig,
     val board: List<List<Cell>>,
     val score: Int,
     val bestScore: Int,
     val movesUsed: Int,
-    val status: GameStatus
+    val status: GameStatus,
+    val moveSeq: Int = 0,
+    val lastFeedback: MoveFeedback = MoveFeedback()
 ) {
     val remainingMoves: Int get() = (level.maxMoves - movesUsed).coerceAtLeast(0)
 }
@@ -43,42 +52,47 @@ object GameEngine {
             score = 0,
             bestScore = bestScore,
             movesUsed = 0,
-            status = GameStatus.PLAYING
+            status = GameStatus.PLAYING,
+            moveSeq = 0,
+            lastFeedback = MoveFeedback()
         )
     }
 
     fun move(state: GameState, direction: Direction): GameState {
         if (state.status != GameStatus.PLAYING) return state
 
-        val (movedBoard, gainedScore) = slideBoard(state.board, direction)
+        val slideRes = slideBoard(state.board, direction)
 
         // Invalid slide防呆: if board unchanged, return original state
-        if (movedBoard == state.board) {
+        if (slideRes.board == state.board) {
             return state
         }
 
         val newMovesUsed = state.movesUsed + 1
-        val newScore = state.score + gainedScore
+        val newScore = state.score + slideRes.score
         val newBestScore = maxOf(state.bestScore, newScore)
+        val newMoveSeq = state.moveSeq + 1
 
         // Step 1: Check win condition first
-        val hasWon = movedBoard.any { row ->
+        val hasWon = slideRes.board.any { row ->
             row.any { cell -> cell.type == CellType.NORMAL && cell.value >= state.level.targetValue }
         }
 
         if (hasWon) {
             return GameState(
                 level = state.level,
-                board = movedBoard,
+                board = slideRes.board,
                 score = newScore,
                 bestScore = newBestScore,
                 movesUsed = newMovesUsed,
-                status = GameStatus.WON
+                status = GameStatus.WON,
+                moveSeq = newMoveSeq,
+                lastFeedback = slideRes.feedback
             )
         }
 
         // Step 2: Spawn 1 new random tile
-        val finalBoard = spawnRandomTile(movedBoard, 1)
+        val finalBoard = spawnRandomTile(slideRes.board, 1)
 
         // Step 3: Check loss condition
         val isLost = newMovesUsed >= state.level.maxMoves || !canMove(finalBoard)
@@ -90,70 +104,126 @@ object GameEngine {
             score = newScore,
             bestScore = newBestScore,
             movesUsed = newMovesUsed,
-            status = status
+            status = status,
+            moveSeq = newMoveSeq,
+            lastFeedback = slideRes.feedback
         )
     }
 
     fun canMove(board: List<List<Cell>>): Boolean {
         for (dir in Direction.entries) {
-            val (testBoard, _) = slideBoard(board, dir)
-            if (testBoard != board) return true
+            val slideRes = slideBoard(board, dir)
+            if (slideRes.board != board) return true
         }
         return false
     }
 
-    private fun slideBoard(board: List<List<Cell>>, direction: Direction): Pair<List<List<Cell>>, Int> {
+    private data class SlideResult(
+        val board: List<List<Cell>>,
+        val score: Int,
+        val feedback: MoveFeedback
+    )
+
+    private data class LineResult(
+        val line: List<Cell>,
+        val score: Int,
+        val mergedIndices: Set<Int>,
+        val mergeCount: Int,
+        val iceBrokenCount: Int,
+        val maxMergedValue: Int
+    )
+
+    private fun slideBoard(board: List<List<Cell>>, direction: Direction): SlideResult {
         var totalGainedScore = 0
+        var totalMergeCount = 0
+        var totalIceBrokenCount = 0
+        var maxMergedValue = 0
+        val mergedCells = mutableSetOf<Pair<Int, Int>>()
 
         val transformedBoard: List<List<Cell>> = when (direction) {
             Direction.LEFT -> {
-                board.map { row ->
-                    val (resRow, score) = slideLineLeft(row)
-                    totalGainedScore += score
-                    resRow
+                board.mapIndexed { r, row ->
+                    val lineRes = slideLineLeft(row)
+                    totalGainedScore += lineRes.score
+                    totalMergeCount += lineRes.mergeCount
+                    totalIceBrokenCount += lineRes.iceBrokenCount
+                    maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    for (c in lineRes.mergedIndices) {
+                        mergedCells.add(Pair(r, c))
+                    }
+                    lineRes.line
                 }
             }
             Direction.RIGHT -> {
-                board.map { row ->
-                    val (resRow, score) = slideLineLeft(row.reversed())
-                    totalGainedScore += score
-                    resRow.reversed()
+                board.mapIndexed { r, row ->
+                    val lineRes = slideLineLeft(row.reversed())
+                    totalGainedScore += lineRes.score
+                    totalMergeCount += lineRes.mergeCount
+                    totalIceBrokenCount += lineRes.iceBrokenCount
+                    maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    for (c in lineRes.mergedIndices) {
+                        mergedCells.add(Pair(r, 3 - c))
+                    }
+                    lineRes.line.reversed()
                 }
             }
             Direction.UP -> {
                 val newMatrix = MutableList(4) { MutableList(4) { Cell(CellType.EMPTY, 0) } }
-                for (c in 0 until 4) {
-                    val colLine = List(4) { r -> board[r][c] }
-                    val (resCol, score) = slideLineLeft(colLine)
-                    totalGainedScore += score
+                for (col in 0 until 4) {
+                    val colLine = List(4) { r -> board[r][col] }
+                    val lineRes = slideLineLeft(colLine)
+                    totalGainedScore += lineRes.score
+                    totalMergeCount += lineRes.mergeCount
+                    totalIceBrokenCount += lineRes.iceBrokenCount
+                    maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    for (r in lineRes.mergedIndices) {
+                        mergedCells.add(Pair(r, col))
+                    }
                     for (r in 0 until 4) {
-                        newMatrix[r][c] = resCol[r]
+                        newMatrix[r][col] = lineRes.line[r]
                     }
                 }
                 newMatrix
             }
             Direction.DOWN -> {
                 val newMatrix = MutableList(4) { MutableList(4) { Cell(CellType.EMPTY, 0) } }
-                for (c in 0 until 4) {
-                    val colLine = List(4) { r -> board[r][c] }.reversed()
-                    val (resCol, score) = slideLineLeft(colLine)
-                    totalGainedScore += score
-                    val unreversed = resCol.reversed()
+                for (col in 0 until 4) {
+                    val colLine = List(4) { r -> board[r][col] }.reversed()
+                    val lineRes = slideLineLeft(colLine)
+                    totalGainedScore += lineRes.score
+                    totalMergeCount += lineRes.mergeCount
+                    totalIceBrokenCount += lineRes.iceBrokenCount
+                    maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    for (r in lineRes.mergedIndices) {
+                        mergedCells.add(Pair(3 - r, col))
+                    }
+                    val unreversed = lineRes.line.reversed()
                     for (r in 0 until 4) {
-                        newMatrix[r][c] = unreversed[r]
+                        newMatrix[r][col] = unreversed[r]
                     }
                 }
                 newMatrix
             }
         }
 
-        return Pair(transformedBoard, totalGainedScore)
+        val feedback = MoveFeedback(
+            mergeCount = totalMergeCount,
+            iceBrokenCount = totalIceBrokenCount,
+            mergedCells = mergedCells,
+            maxMergedValue = maxMergedValue
+        )
+
+        return SlideResult(transformedBoard, totalGainedScore, feedback)
     }
 
-    private fun slideLineLeft(line: List<Cell>): Pair<List<Cell>, Int> {
+    private fun slideLineLeft(line: List<Cell>): LineResult {
         val res = MutableList(4) { Cell(CellType.EMPTY, 0) }
         val merged = BooleanArray(4)
+        val mergedIndices = mutableSetOf<Int>()
         var gainedScore = 0
+        var mergeCount = 0
+        var iceBrokenCount = 0
+        var maxMergedValue = 0
 
         for (i in 0..3) {
             if (line[i].type == CellType.EMPTY) continue
@@ -168,16 +238,30 @@ object GameEngine {
                     (res[pos].type == CellType.NORMAL || res[pos].type == CellType.FROZEN) &&
                     res[pos].value == line[i].value
                 ) {
-                    res[pos] = Cell(CellType.NORMAL, line[i].value * 2)
+                    if (res[pos].type == CellType.FROZEN) {
+                        iceBrokenCount++
+                    }
+                    val mergedVal = line[i].value * 2
+                    res[pos] = Cell(CellType.NORMAL, mergedVal)
                     merged[pos] = true
-                    gainedScore += line[i].value * 2
+                    mergedIndices.add(pos)
+                    gainedScore += mergedVal
+                    mergeCount++
+                    maxMergedValue = maxOf(maxMergedValue, mergedVal)
                 } else {
                     res[pos + 1] = line[i]
                 }
             }
         }
 
-        return Pair(res, gainedScore)
+        return LineResult(
+            line = res,
+            score = gainedScore,
+            mergedIndices = mergedIndices,
+            mergeCount = mergeCount,
+            iceBrokenCount = iceBrokenCount,
+            maxMergedValue = maxMergedValue
+        )
     }
 
     private fun spawnRandomTile(board: List<List<Cell>>, count: Int): List<List<Cell>> {
