@@ -1,6 +1,8 @@
 package com.example.level2048
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,9 +20,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,275 +35,398 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 
 @Composable
-fun GameScreen(modifier: Modifier = Modifier) {
-    var gameState by remember { mutableStateOf(GameEngine.newGame()) }
+fun GameScreen(
+    level: LevelConfig,
+    bestScore: Int,
+    hasNextLevel: Boolean,
+    onScoreUpdate: (Int) -> Unit,
+    onLevelWon: () -> Unit,
+    onNextLevel: () -> Unit,
+    onBackToMenu: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var gameState by remember(level.id) { mutableStateOf(GameEngine.newGame(level, bestScore)) }
     val currentGameState by rememberUpdatedState(gameState)
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+    LaunchedEffect(gameState.score) {
+        onScoreUpdate(gameState.score)
+    }
+
+    LaunchedEffect(gameState.status) {
+        if (gameState.status == GameStatus.WON) {
+            onLevelWon()
+        }
+    }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = Color(0xFFFAF6F0)
     ) {
-        // Top Section: Title, Scores, Restart Button
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Header: Back, Title, Restart
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "2048",
-                    fontSize = 44.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    ScoreBox(label = "SCORE", score = gameState.score)
-                    ScoreBox(label = "BEST", score = gameState.bestScore)
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End
-            ) {
-                Button(
-                    onClick = {
-                        gameState = GameEngine.newGame(bestScore = gameState.bestScore)
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF8F7A66)
-                    ),
+                OutlinedButton(
+                    onClick = onBackToMenu,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4A3F35)),
+                    border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
                     shape = RoundedCornerShape(8.dp)
                 ) {
-                    Text(
-                        text = "重新开始",
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Text(text = "返回", fontWeight = FontWeight.Bold)
+                }
+
+                Text(
+                    text = "第 ${level.id} 关 · ${level.name}",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF4A3F35)
+                )
+
+                Button(
+                    onClick = {
+                        gameState = GameEngine.newGame(level, gameState.bestScore)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7A66)),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(text = "重开", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
-        }
 
-        // Middle Section: 4x4 Board with Gesture Control and Overlay
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(1f)
-                .background(Color(0xFFBBADA0), shape = RoundedCornerShape(12.dp))
-                .padding(8.dp)
-                .pointerInput(Unit) {
-                    var totalDragX = 0f
-                    var totalDragY = 0f
-                    var hasMovedInCurrentDrag = false
+            // Info Cards: Target Tile, Remaining Moves, Score
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                InfoCard(
+                    label = "目标方块",
+                    value = "${level.targetValue}",
+                    valueColor = Color(0xFFC97B63),
+                    modifier = Modifier.weight(1f)
+                )
+                InfoCard(
+                    label = "剩余步数",
+                    value = "${gameState.remainingMoves}",
+                    valueColor = if (gameState.remainingMoves <= 5) Color(0xFFC95B48) else Color(0xFF4A3F35),
+                    modifier = Modifier.weight(1f)
+                )
+                InfoCard(
+                    label = "当前得分",
+                    value = "${gameState.score}",
+                    valueColor = Color(0xFF7A9E7E),
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
-                    detectDragGestures(
-                        onDragStart = {
-                            totalDragX = 0f
-                            totalDragY = 0f
-                            hasMovedInCurrentDrag = false
-                        },
-                        onDragEnd = {
-                            totalDragX = 0f
-                            totalDragY = 0f
-                            hasMovedInCurrentDrag = false
-                        },
-                        onDragCancel = {
-                            totalDragX = 0f
-                            totalDragY = 0f
-                            hasMovedInCurrentDrag = false
-                        },
-                        onDrag = { change, dragAmount ->
-                            change.consume()
-                            if (!hasMovedInCurrentDrag) {
-                                totalDragX += dragAmount.x
-                                totalDragY += dragAmount.y
-                                val threshold = 50f
-                                if (abs(totalDragX) > threshold || abs(totalDragY) > threshold) {
-                                    val direction = if (abs(totalDragX) > abs(totalDragY)) {
-                                        if (totalDragX > 0) Direction.RIGHT else Direction.LEFT
-                                    } else {
-                                        if (totalDragY > 0) Direction.DOWN else Direction.UP
+            // Middle: 4x4 Grid Board (Symmetrical Padding & Aspect Ratio)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(1f)
+                    .background(Color(0xFFD8CFC4), shape = RoundedCornerShape(12.dp))
+                    .padding(8.dp)
+                    .pointerInput(Unit) {
+                        var totalDragX = 0f
+                        var totalDragY = 0f
+                        var hasMovedInCurrentDrag = false
+
+                        detectDragGestures(
+                            onDragStart = {
+                                totalDragX = 0f
+                                totalDragY = 0f
+                                hasMovedInCurrentDrag = false
+                            },
+                            onDragEnd = {
+                                totalDragX = 0f
+                                totalDragY = 0f
+                                hasMovedInCurrentDrag = false
+                            },
+                            onDragCancel = {
+                                totalDragX = 0f
+                                totalDragY = 0f
+                                hasMovedInCurrentDrag = false
+                            },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                if (!hasMovedInCurrentDrag) {
+                                    totalDragX += dragAmount.x
+                                    totalDragY += dragAmount.y
+                                    val threshold = 50f
+                                    if (abs(totalDragX) > threshold || abs(totalDragY) > threshold) {
+                                        val direction = if (abs(totalDragX) > abs(totalDragY)) {
+                                            if (totalDragX > 0) Direction.RIGHT else Direction.LEFT
+                                        } else {
+                                            if (totalDragY > 0) Direction.DOWN else Direction.UP
+                                        }
+                                        gameState = GameEngine.move(currentGameState, direction)
+                                        hasMovedInCurrentDrag = true
                                     }
-                                    gameState = GameEngine.move(currentGameState, direction)
-                                    hasMovedInCurrentDrag = true
                                 }
                             }
-                        }
-                    )
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            // 4x4 Grid
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                for (r in 0 until 4) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        for (c in 0 until 4) {
-                            val value = gameState.board[r][c]
-                            TileCell(
-                                value = value,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize()
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Game Over Overlay
-            if (gameState.isGameOver) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.75f), shape = RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
+                // 4x4 Cells
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier.padding(16.dp)
-                    ) {
-                        Text(
-                            text = "游戏结束",
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "最终得分: ${gameState.score}",
-                            fontSize = 20.sp,
-                            color = Color.White
-                        )
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = {
-                                gameState = GameEngine.newGame(bestScore = gameState.bestScore)
-                            },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF8F7A66)
-                            ),
-                            shape = RoundedCornerShape(8.dp)
+                    for (r in 0 until 4) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "再来一局",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 18.sp
-                            )
+                            for (c in 0 until 4) {
+                                val cell = gameState.board[r][c]
+                                GameCell(
+                                    cell = cell,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight()
+                                )
+                            }
                         }
                     }
                 }
-            }
-        }
 
-        // Bottom space placeholder
-        Spacer(modifier = Modifier.height(16.dp))
+                // Game Dialog Overlays (WON / LOST)
+                if (gameState.status == GameStatus.WON) {
+                    StatusOverlay(
+                        title = "闯关成功！",
+                        message = "本关得分: ${gameState.score}  |  消耗步数: ${gameState.movesUsed}",
+                        primaryButtonText = if (hasNextLevel) "下一关" else "重玩本关",
+                        onPrimaryClick = {
+                            if (hasNextLevel) {
+                                onNextLevel()
+                            } else {
+                                gameState = GameEngine.newGame(level, gameState.bestScore)
+                            }
+                        },
+                        secondaryButtonText = "返回选关",
+                        onSecondaryClick = onBackToMenu
+                    )
+                } else if (gameState.status == GameStatus.LOST) {
+                    val reason = if (gameState.movesUsed >= level.maxMoves) "步数已用尽" else "棋盘已无路可走"
+                    StatusOverlay(
+                        title = "挑战未成功",
+                        message = "$reason\n最终得分: ${gameState.score}",
+                        primaryButtonText = "再试一次",
+                        onPrimaryClick = {
+                            gameState = GameEngine.newGame(level, gameState.bestScore)
+                        },
+                        secondaryButtonText = "返回选关",
+                        onSecondaryClick = onBackToMenu
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
     }
 }
 
 @Composable
-private fun ScoreBox(label: String, score: Int) {
+private fun InfoCard(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     Card(
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFBBADA0)
-        ),
-        shape = RoundedCornerShape(6.dp)
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFDF9)),
+        border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+        shape = RoundedCornerShape(8.dp)
     ) {
         Column(
             modifier = Modifier
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .fillMaxWidth()
+                .padding(vertical = 8.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
                 text = label,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFFEEE4DA)
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF8C7E70)
             )
+            Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "$score",
+                text = value,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = valueColor
             )
         }
     }
 }
 
 @Composable
-private fun TileCell(value: Int, modifier: Modifier = Modifier) {
+private fun GameCell(cell: Cell, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(6.dp)
+
+    val (bgColor, borderStroke) = when (cell.type) {
+        CellType.EMPTY -> Pair(Color(0xFFEAE2D6), null)
+        CellType.OBSTACLE -> Pair(Color(0xFF6E655F), null)
+        CellType.FROZEN -> Pair(Color(0xFFDCE9EE), BorderStroke(2.dp, Color(0xFF7FA9BA)))
+        CellType.NORMAL -> Pair(getNormalTileBgColor(cell.value), null)
+    }
+
     Box(
         modifier = modifier
-            .background(
-                color = getTileColor(value),
-                shape = RoundedCornerShape(6.dp)
+            .background(color = bgColor, shape = shape)
+            .then(
+                if (borderStroke != null) Modifier.border(borderStroke, shape) else Modifier
             ),
         contentAlignment = Alignment.Center
     ) {
-        if (value > 0) {
-            Text(
-                text = "$value",
-                fontSize = getTileFontSize(value),
-                fontWeight = FontWeight.Bold,
-                color = getTileTextColor(value)
-            )
+        when (cell.type) {
+            CellType.EMPTY -> { /* Render nothing */ }
+            CellType.OBSTACLE -> {
+                Text(
+                    text = "石",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFEAE2D6)
+                )
+            }
+            CellType.FROZEN -> {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "❄",
+                        fontSize = 12.sp,
+                        color = Color(0xFF4A7C91)
+                    )
+                    Text(
+                        text = "${cell.value}",
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF2C5668)
+                    )
+                }
+            }
+            CellType.NORMAL -> {
+                Text(
+                    text = "${cell.value}",
+                    fontSize = getNormalTileFontSize(cell.value),
+                    fontWeight = FontWeight.Bold,
+                    color = getNormalTileTextColor(cell.value)
+                )
+            }
         }
     }
 }
 
-private fun getTileColor(value: Int): Color {
+private fun getNormalTileBgColor(value: Int): Color {
     return when (value) {
-        0 -> Color(0xFFCDC1B4).copy(alpha = 0.35f)
-        2 -> Color(0xFFEEE4DA)
-        4 -> Color(0xFFEDE0C8)
-        8 -> Color(0xFFF2B179)
-        16 -> Color(0xFFF59563)
-        32 -> Color(0xFFF67C60)
-        64 -> Color(0xFFF65E3B)
-        128 -> Color(0xFFEDCF72)
-        256 -> Color(0xFFEDCC61)
-        512 -> Color(0xFFEDC850)
-        1024 -> Color(0xFFEDC53F)
-        2048 -> Color(0xFFEDC22E)
-        else -> Color(0xFF3C3A32)
+        2 -> Color(0xFFF2EFE9)
+        4 -> Color(0xFFEBE3D5)
+        8 -> Color(0xFFE4CBB4)
+        16 -> Color(0xFFDBB198)
+        32 -> Color(0xFFD1977D)
+        64 -> Color(0xFFC77D63)
+        128 -> Color(0xFFE6C587)
+        256 -> Color(0xFFE0B96C)
+        512 -> Color(0xFFDAAD52)
+        else -> Color(0xFF7A9E7E)
     }
 }
 
-private fun getTileTextColor(value: Int): Color {
+private fun getNormalTileTextColor(value: Int): Color {
     return if (value == 2 || value == 4) {
-        Color(0xFF776E65)
+        Color(0xFF4A3F35)
     } else {
         Color.White
     }
 }
 
-private fun getTileFontSize(value: Int) = when {
-    value < 100 -> 26.sp
-    value < 1000 -> 20.sp
-    else -> 16.sp
+private fun getNormalTileFontSize(value: Int) = when {
+    value < 100 -> 24.sp
+    value < 1000 -> 18.sp
+    else -> 14.sp
+}
+
+@Composable
+private fun StatusOverlay(
+    title: String,
+    message: String,
+    primaryButtonText: String,
+    onPrimaryClick: () -> Unit,
+    secondaryButtonText: String,
+    onSecondaryClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.7f), shape = RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFDF9)),
+            border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth(0.85f)
+                .padding(16.dp)
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(20.dp)
+            ) {
+                Text(
+                    text = title,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF4A3F35)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = message,
+                    fontSize = 14.sp,
+                    color = Color(0xFF8C7E70),
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onSecondaryClick,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF4A3F35)),
+                        border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(text = secondaryButtonText, fontWeight = FontWeight.Bold)
+                    }
+
+                    Button(
+                        onClick = onPrimaryClick,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFC97B63)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(text = primaryButtonText, color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
 }
