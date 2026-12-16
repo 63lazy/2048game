@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -21,10 +22,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             Level2048Theme {
+                val progressStorage = remember { ProgressStorage(applicationContext) }
+
                 var currentLevelId by remember { mutableStateOf<Int?>(null) }
-                var unlockedMaxLevel by remember { androidx.compose.runtime.mutableIntStateOf(1) }
-                var completedLevels by remember { mutableStateOf(setOf<Int>()) }
-                var bestScores by remember { mutableStateOf(mapOf<Int, Int>()) }
+                var unlockedMaxLevel by remember { mutableIntStateOf(progressStorage.loadUnlockedMaxLevel()) }
+                var completedLevels by remember { mutableStateOf(progressStorage.loadCompletedLevels()) }
+                var bestScores by remember { mutableStateOf(progressStorage.loadBestScores()) }
                 var isDemoUnlockAll by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = currentLevelId != null) {
@@ -59,11 +62,16 @@ class MainActivity : ComponentActivity() {
                                 val oldBest = bestScores[activeLevelId] ?: 0
                                 if (score > oldBest) {
                                     bestScores = bestScores + (activeLevelId to score)
+                                    progressStorage.saveBestScore(activeLevelId, score)
                                 }
                             },
                             onLevelWon = {
-                                completedLevels = completedLevels + activeLevelId
-                                unlockedMaxLevel = maxOf(unlockedMaxLevel, (activeLevelId + 1).coerceAtMost(6))
+                                val newCompleted = completedLevels + activeLevelId
+                                val newUnlocked = maxOf(unlockedMaxLevel, (activeLevelId + 1).coerceAtMost(6))
+                                completedLevels = newCompleted
+                                unlockedMaxLevel = newUnlocked
+                                progressStorage.saveCompletedLevels(newCompleted)
+                                progressStorage.saveUnlockedMaxLevel(newUnlocked)
                             },
                             onNextLevel = {
                                 if (activeLevelId < 6) {
