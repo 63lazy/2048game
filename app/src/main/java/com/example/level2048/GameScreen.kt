@@ -45,6 +45,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.coroutineScope
@@ -56,7 +57,9 @@ fun GameScreen(
     level: LevelConfig,
     bestScore: Int,
     hasNextLevel: Boolean,
+    unlockedCodex: Set<Int>,
     analyticsTracker: AnalyticsTracker,
+    onCodexUnlock: (List<Int>) -> Unit,
     onScoreUpdate: (Int) -> Unit,
     onLevelWon: () -> Unit,
     onNextLevel: () -> Unit,
@@ -67,6 +70,7 @@ fun GameScreen(
     var previousState by remember { mutableStateOf<GameState?>(null) }
     var undoRemaining by remember { mutableIntStateOf(1) }
     var hasReportedEndForSession by remember { mutableStateOf(false) }
+    var newCodexPlant by remember { mutableStateOf<PlantStage?>(null) }
 
     val boardShakeX = remember { Animatable(0f) }
     val boardShakeY = remember { Animatable(0f) }
@@ -74,6 +78,8 @@ fun GameScreen(
     var shakeIntensity by remember { mutableFloatStateOf(0f) }
 
     val currentGameState by rememberUpdatedState(gameState)
+    val currentUnlockedCodex by rememberUpdatedState(unlockedCodex)
+    val currentOnCodexUnlock by rememberUpdatedState(onCodexUnlock)
     val haptic = LocalHapticFeedback.current
 
     val resetGame = {
@@ -82,6 +88,7 @@ fun GameScreen(
         undoRemaining = 1
         shakeTrigger = 0
         shakeIntensity = 0f
+        newCodexPlant = null
     }
 
     LaunchedEffect(shakeTrigger) {
@@ -115,6 +122,7 @@ fun GameScreen(
         shakeIntensity = 0f
         boardShakeX.snapTo(0f)
         boardShakeY.snapTo(0f)
+        newCodexPlant = null
 
         hasReportedEndForSession = false
         analyticsTracker.trackLevelStart(level.id)
@@ -219,7 +227,18 @@ fun GameScreen(
                     contentAlignment = Alignment.CenterStart
                 ) {
                     val feedback = gameState.lastFeedback
+                    val codexPlant = newCodexPlant
                     when {
+                        codexPlant != null -> {
+                            Text(
+                                text = "🌱 图鉴上新：${codexPlant.name} (${codexPlant.value}) 已收录！",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF5B8A62),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                         gameState.moveSeq > 0 && feedback.comboBonusMoves > 0 -> {
                             Text(
                                 text = "🔥 ${feedback.currentCombo}连击！步数 +${feedback.comboBonusMoves}",
@@ -271,6 +290,7 @@ fun GameScreen(
                             gameState = prev
                             previousState = null
                             undoRemaining = 0
+                            newCodexPlant = null
                         }
                     },
                     enabled = canUndo,
@@ -343,6 +363,16 @@ fun GameScreen(
                                             hasMovedInCurrentDrag = true
 
                                             val feedback = nextState.lastFeedback
+                                            val newlyUnlockedValues = feedback.mergedValues
+                                                .filter { it !in currentUnlockedCodex && PlantCodex.getByValue(it) != null }
+                                                .sorted()
+                                            if (newlyUnlockedValues.isNotEmpty()) {
+                                                currentOnCodexUnlock(newlyUnlockedValues)
+                                                newCodexPlant = PlantCodex.getByValue(newlyUnlockedValues.last())
+                                            } else {
+                                                newCodexPlant = null
+                                            }
+
                                             if (feedback.mergeCount > 0 || feedback.iceBrokenCount > 0) {
                                                 analyticsTracker.trackMoveResult(level.id, feedback.mergeCount, feedback.iceBrokenCount)
                                             }
@@ -545,12 +575,32 @@ private fun GameCell(
                 }
             }
             CellType.NORMAL -> {
-                Text(
-                    text = "${cell.value}",
-                    fontSize = getNormalTileFontSize(cell.value),
-                    fontWeight = FontWeight.Bold,
-                    color = getNormalTileTextColor(cell.value)
-                )
+                val plantName = PlantCodex.getByValue(cell.value)?.name
+                val textColor = getNormalTileTextColor(cell.value)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 2.dp)
+                ) {
+                    Text(
+                        text = "${cell.value}",
+                        fontSize = getNormalTileFontSize(cell.value),
+                        fontWeight = FontWeight.Bold,
+                        color = textColor,
+                        maxLines = 1
+                    )
+                    if (plantName != null) {
+                        Text(
+                            text = plantName,
+                            fontSize = 9.sp,
+                            lineHeight = 10.sp,
+                            color = textColor.copy(alpha = 0.78f),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }

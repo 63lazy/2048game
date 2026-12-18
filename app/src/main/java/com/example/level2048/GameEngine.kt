@@ -16,7 +16,8 @@ data class MoveFeedback(
     val mergedCells: Set<Pair<Int, Int>> = emptySet(),
     val maxMergedValue: Int = 0,
     val currentCombo: Int = 0,
-    val comboBonusMoves: Int = 0
+    val comboBonusMoves: Int = 0,
+    val mergedValues: Set<Int> = emptySet()
 )
 
 data class GameState(
@@ -149,7 +150,8 @@ object GameEngine {
         val mergedIndices: Set<Int>,
         val mergeCount: Int,
         val iceBrokenCount: Int,
-        val maxMergedValue: Int
+        val maxMergedValue: Int,
+        val mergedValues: Set<Int>
     )
 
     private fun slideBoard(board: List<List<Cell>>, direction: Direction): SlideResult {
@@ -158,6 +160,7 @@ object GameEngine {
         var totalIceBrokenCount = 0
         var maxMergedValue = 0
         val mergedCells = mutableSetOf<Pair<Int, Int>>()
+        val totalMergedValues = mutableSetOf<Int>()
 
         val transformedBoard: List<List<Cell>> = when (direction) {
             Direction.LEFT -> {
@@ -167,6 +170,7 @@ object GameEngine {
                     totalMergeCount += lineRes.mergeCount
                     totalIceBrokenCount += lineRes.iceBrokenCount
                     maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    totalMergedValues.addAll(lineRes.mergedValues)
                     for (c in lineRes.mergedIndices) {
                         mergedCells.add(Pair(r, c))
                     }
@@ -180,6 +184,7 @@ object GameEngine {
                     totalMergeCount += lineRes.mergeCount
                     totalIceBrokenCount += lineRes.iceBrokenCount
                     maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    totalMergedValues.addAll(lineRes.mergedValues)
                     for (c in lineRes.mergedIndices) {
                         mergedCells.add(Pair(r, 3 - c))
                     }
@@ -195,6 +200,7 @@ object GameEngine {
                     totalMergeCount += lineRes.mergeCount
                     totalIceBrokenCount += lineRes.iceBrokenCount
                     maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    totalMergedValues.addAll(lineRes.mergedValues)
                     for (r in lineRes.mergedIndices) {
                         mergedCells.add(Pair(r, col))
                     }
@@ -213,6 +219,7 @@ object GameEngine {
                     totalMergeCount += lineRes.mergeCount
                     totalIceBrokenCount += lineRes.iceBrokenCount
                     maxMergedValue = maxOf(maxMergedValue, lineRes.maxMergedValue)
+                    totalMergedValues.addAll(lineRes.mergedValues)
                     for (r in lineRes.mergedIndices) {
                         mergedCells.add(Pair(3 - r, col))
                     }
@@ -229,7 +236,8 @@ object GameEngine {
             mergeCount = totalMergeCount,
             iceBrokenCount = totalIceBrokenCount,
             mergedCells = mergedCells,
-            maxMergedValue = maxMergedValue
+            maxMergedValue = maxMergedValue,
+            mergedValues = totalMergedValues
         )
 
         return SlideResult(transformedBoard, totalGainedScore, feedback)
@@ -239,6 +247,7 @@ object GameEngine {
         val res = MutableList(4) { Cell(CellType.EMPTY, 0) }
         val merged = BooleanArray(4)
         val mergedIndices = mutableSetOf<Int>()
+        val mergedValues = mutableSetOf<Int>()
         var gainedScore = 0
         var mergeCount = 0
         var iceBrokenCount = 0
@@ -264,6 +273,7 @@ object GameEngine {
                     res[pos] = Cell(CellType.NORMAL, mergedVal)
                     merged[pos] = true
                     mergedIndices.add(pos)
+                    mergedValues.add(mergedVal)
                     gainedScore += mergedVal
                     mergeCount++
                     maxMergedValue = maxOf(maxMergedValue, mergedVal)
@@ -279,7 +289,8 @@ object GameEngine {
             mergedIndices = mergedIndices,
             mergeCount = mergeCount,
             iceBrokenCount = iceBrokenCount,
-            maxMergedValue = maxMergedValue
+            maxMergedValue = maxMergedValue,
+            mergedValues = mergedValues
         )
     }
 

@@ -30,6 +30,7 @@ class MainActivity : ComponentActivity() {
                 var unlockedMaxLevel by remember { mutableIntStateOf(progressStorage.loadUnlockedMaxLevel()) }
                 var completedLevels by remember { mutableStateOf(progressStorage.loadCompletedLevels()) }
                 var bestScores by remember { mutableStateOf(progressStorage.loadBestScores()) }
+                var unlockedCodex by remember { mutableStateOf(progressStorage.loadUnlockedCodex()) }
                 var isDemoUnlockAll by remember { mutableStateOf(false) }
 
                 BackHandler(enabled = currentLevelId != null) {
@@ -43,6 +44,7 @@ class MainActivity : ComponentActivity() {
                             unlockedMaxLevel = unlockedMaxLevel,
                             completedLevels = completedLevels,
                             bestScores = bestScores,
+                            unlockedCodex = unlockedCodex,
                             isDemoUnlockAll = isDemoUnlockAll,
                             analyticsTracker = analyticsTracker,
                             onToggleDemoUnlock = {
@@ -63,7 +65,15 @@ class MainActivity : ComponentActivity() {
                                 level = levelConfig,
                                 bestScore = currentBestScore,
                                 hasNextLevel = activeLevelId < totalLevels,
+                                unlockedCodex = unlockedCodex,
                                 analyticsTracker = analyticsTracker,
+                                onCodexUnlock = { newValues ->
+                                    val updated = unlockedCodex + newValues
+                                    if (updated != unlockedCodex) {
+                                        unlockedCodex = updated
+                                        progressStorage.saveUnlockedCodex(updated)
+                                    }
+                                },
                                 onScoreUpdate = { score ->
                                     val oldBest = bestScores[activeLevelId] ?: 0
                                     if (score > oldBest) {

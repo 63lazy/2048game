@@ -14,10 +14,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -25,6 +27,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,8 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
@@ -47,6 +53,7 @@ fun LevelSelectScreen(
     unlockedMaxLevel: Int,
     completedLevels: Set<Int>,
     bestScores: Map<Int, Int>,
+    unlockedCodex: Set<Int>,
     isDemoUnlockAll: Boolean,
     analyticsTracker: AnalyticsTracker,
     onToggleDemoUnlock: () -> Unit,
@@ -57,8 +64,11 @@ fun LevelSelectScreen(
     val totalLevels = levels.size
     val unlockedCount = unlockedMaxLevel.coerceAtMost(totalLevels)
     val completedCount = completedLevels.size
+    val codexUnlockedCount = PlantCodex.stages.count { it.value in unlockedCodex }
+    val codexTotalCount = PlantCodex.stages.size
 
     var showDashboardDialog by remember { mutableStateOf(false) }
+    var showCodexDialog by remember { mutableStateOf(false) }
     var statsList by remember { mutableStateOf<List<LevelAnalytics>>(emptyList()) }
 
     Surface(
@@ -74,35 +84,33 @@ fun LevelSelectScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Box(
-                    modifier = Modifier.fillMaxWidth()
+                // Action Pill Buttons (Compact top-right row above title so title stays centered and uncluttered)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "2048 · 拾光",
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4A3F35)
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "暖木治愈闯关",
-                            fontSize = 14.sp,
-                            color = Color(0xFF8C7E70)
-                        )
-                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        // Plant Codex Pill Button
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFFF3F8F3), shape = RoundedCornerShape(20.dp))
+                                .border(1.dp, Color(0xFFC5DAC7), shape = RoundedCornerShape(20.dp))
+                                .clickable { showCodexDialog = true }
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "图鉴 $codexUnlockedCount/$codexTotalCount",
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF4D7A54)
+                            )
+                        }
 
-                    // Action Pill Buttons (Top Right)
-                    Row(
-                        modifier = Modifier.align(Alignment.TopEnd),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
                         // Dashboard Pill Button
                         Box(
                             modifier = Modifier
@@ -148,6 +156,21 @@ fun LevelSelectScreen(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = "2048 · 拾光",
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF4A3F35)
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "暖木治愈闯关",
+                    fontSize = 14.sp,
+                    color = Color(0xFF8C7E70)
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -370,6 +393,186 @@ fun LevelSelectScreen(
                 }
             )
         }
+
+        // Plant Codex Dialog
+        if (showCodexDialog) {
+            val progressFraction = if (codexTotalCount > 0) {
+                codexUnlockedCount.toFloat() / codexTotalCount.toFloat()
+            } else {
+                0f
+            }
+
+            AlertDialog(
+                onDismissRequest = { showCodexDialog = false },
+                containerColor = Color(0xFFFAF6F0),
+                title = {
+                    Text(
+                        text = "拾光植物图鉴",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF4A3F35)
+                    )
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Collection progress summary
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "已收录 $codexUnlockedCount / $codexTotalCount 种拾光植物",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF5B8A62)
+                            )
+                            LinearProgressIndicator(
+                                progress = { progressFraction },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(7.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                                color = Color(0xFF7A9E7E),
+                                trackColor = Color(0xFFE8DFD3)
+                            )
+                        }
+
+                        // 2-column scrollable grid of plant stages
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            for (rowStages in PlantCodex.stages.chunked(2)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    for (stage in rowStages) {
+                                        PlantCodexCard(
+                                            stage = stage,
+                                            isUnlocked = stage.value in unlockedCodex,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                    if (rowStages.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { showCodexDialog = false },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8F7A66)),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(text = "关闭", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                    }
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlantCodexCard(
+    stage: PlantStage,
+    isUnlocked: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cardBg = if (isUnlocked) Color(0xFFFFFDF9) else Color(0xFFF0ECE6)
+    val borderColor = if (isUnlocked) Color(0xFFE8DFD3) else Color(0xFFE0D9CE)
+    val badgeBg = if (isUnlocked) codexStageBadgeColor(stage.value) else Color(0xFFE3DDD4)
+
+    Card(
+        modifier = modifier,
+        colors = CardDefaults.cardColors(containerColor = cardBg),
+        border = BorderStroke(1.dp, borderColor),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .background(color = badgeBg, shape = CircleShape)
+                    .border(
+                        width = 1.dp,
+                        color = if (isUnlocked) Color(0xFFE2D4C0) else Color(0xFFD6CEC2),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                if (isUnlocked) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = stage.badgeEmoji,
+                            fontSize = 16.sp,
+                            lineHeight = 18.sp
+                        )
+                        Text(
+                            text = "${stage.value}",
+                            fontSize = 10.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4A3F35)
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "🔒",
+                        fontSize = 18.sp
+                    )
+                }
+            }
+
+            Text(
+                text = if (isUnlocked) stage.name else "未解锁",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (isUnlocked) Color(0xFF4A3F35) else Color(0xFF8C7E70),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Text(
+                text = if (isUnlocked) stage.flavorText else "合出 ${stage.value} 解锁",
+                fontSize = 10.sp,
+                lineHeight = 13.sp,
+                color = if (isUnlocked) Color(0xFF8C7E70) else Color(0xFFA89F91),
+                textAlign = TextAlign.Center,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private fun codexStageBadgeColor(value: Int): Color {
+    return when (value) {
+        2 -> Color(0xFFF3ECE1)
+        4 -> Color(0xFFEDE4D2)
+        8 -> Color(0xFFE7DFCF)
+        16 -> Color(0xFFEED9CC)
+        32 -> Color(0xFFF2DFC9)
+        64 -> Color(0xFFF3D5BE)
+        128 -> Color(0xFFF2E1B8)
+        256 -> Color(0xFFF5DDE0)
+        512 -> Color(0xFFF0D8A8)
+        1024 -> Color(0xFFEAD4A0)
+        2048 -> Color(0xFFE3C88B)
+        else -> Color(0xFFF3ECE1)
     }
 }
 
