@@ -54,7 +54,8 @@ fun LevelSelectScreen(
     modifier: Modifier = Modifier
 ) {
     val levels = LevelRepository.levels
-    val unlockedCount = unlockedMaxLevel.coerceAtMost(6)
+    val totalLevels = levels.size
+    val unlockedCount = unlockedMaxLevel.coerceAtMost(totalLevels)
     val completedCount = completedLevels.size
 
     var showDashboardDialog by remember { mutableStateOf(false) }
@@ -167,7 +168,7 @@ fun LevelSelectScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(text = "已解锁", fontSize = 12.sp, color = Color(0xFF8C7E70))
                             Text(
-                                text = "$unlockedCount / 6",
+                                text = "$unlockedCount / $totalLevels",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF4A3F35)
@@ -182,7 +183,7 @@ fun LevelSelectScreen(
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(text = "已通关", fontSize = 12.sp, color = Color(0xFF8C7E70))
                             Text(
-                                text = "$completedCount / 6",
+                                text = "$completedCount / $totalLevels",
                                 fontSize = 18.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF7A9E7E)

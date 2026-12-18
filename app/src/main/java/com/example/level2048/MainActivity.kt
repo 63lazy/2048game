@@ -55,13 +55,14 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         key(activeLevelId) {
+                            val totalLevels = LevelRepository.levels.size
                             val levelConfig = LevelRepository.getLevel(activeLevelId)
                             val currentBestScore = bestScores[activeLevelId] ?: 0
 
                             GameScreen(
                                 level = levelConfig,
                                 bestScore = currentBestScore,
-                                hasNextLevel = activeLevelId < 6,
+                                hasNextLevel = activeLevelId < totalLevels,
                                 analyticsTracker = analyticsTracker,
                                 onScoreUpdate = { score ->
                                     val oldBest = bestScores[activeLevelId] ?: 0
@@ -72,14 +73,14 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onLevelWon = {
                                     val newCompleted = completedLevels + activeLevelId
-                                    val newUnlocked = maxOf(unlockedMaxLevel, (activeLevelId + 1).coerceAtMost(6))
+                                    val newUnlocked = maxOf(unlockedMaxLevel, (activeLevelId + 1).coerceAtMost(totalLevels))
                                     completedLevels = newCompleted
                                     unlockedMaxLevel = newUnlocked
                                     progressStorage.saveCompletedLevels(newCompleted)
                                     progressStorage.saveUnlockedMaxLevel(newUnlocked)
                                 },
                                 onNextLevel = {
-                                    if (activeLevelId < 6) {
+                                    if (activeLevelId < totalLevels) {
                                         currentLevelId = activeLevelId + 1
                                     }
                                 },

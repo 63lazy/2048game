@@ -14,7 +14,9 @@ data class MoveFeedback(
     val mergeCount: Int = 0,
     val iceBrokenCount: Int = 0,
     val mergedCells: Set<Pair<Int, Int>> = emptySet(),
-    val maxMergedValue: Int = 0
+    val maxMergedValue: Int = 0,
+    val currentCombo: Int = 0,
+    val comboBonusMoves: Int = 0
 )
 
 data class GameState(
@@ -25,9 +27,11 @@ data class GameState(
     val movesUsed: Int,
     val status: GameStatus,
     val moveSeq: Int = 0,
-    val lastFeedback: MoveFeedback = MoveFeedback()
+    val lastFeedback: MoveFeedback = MoveFeedback(),
+    val comboCount: Int = 0,
+    val bonusMoves: Int = 0
 ) {
-    val remainingMoves: Int get() = (level.maxMoves - movesUsed).coerceAtLeast(0)
+    val remainingMoves: Int get() = (level.maxMoves + bonusMoves - movesUsed).coerceAtLeast(0)
 }
 
 object GameEngine {
@@ -54,7 +58,9 @@ object GameEngine {
             movesUsed = 0,
             status = GameStatus.PLAYING,
             moveSeq = 0,
-            lastFeedback = MoveFeedback()
+            lastFeedback = MoveFeedback(),
+            comboCount = 0,
+            bonusMoves = 0
         )
     }
 
@@ -73,6 +79,14 @@ object GameEngine {
         val newBestScore = maxOf(state.bestScore, newScore)
         val newMoveSeq = state.moveSeq + 1
 
+        val newCombo = if (slideRes.feedback.mergeCount > 0) state.comboCount + 1 else 0
+        val gainedBonus = if (newCombo > 0 && newCombo % 3 == 0) 2 else 0
+        val newBonusMoves = state.bonusMoves + gainedBonus
+        val updatedFeedback = slideRes.feedback.copy(
+            currentCombo = newCombo,
+            comboBonusMoves = gainedBonus
+        )
+
         // Step 1: Check win condition first
         val hasWon = slideRes.board.any { row ->
             row.any { cell -> cell.type == CellType.NORMAL && cell.value >= state.level.targetValue }
@@ -87,15 +101,18 @@ object GameEngine {
                 movesUsed = newMovesUsed,
                 status = GameStatus.WON,
                 moveSeq = newMoveSeq,
-                lastFeedback = slideRes.feedback
+                lastFeedback = updatedFeedback,
+                comboCount = newCombo,
+                bonusMoves = newBonusMoves
             )
         }
 
         // Step 2: Spawn 1 new random tile
         val finalBoard = spawnRandomTile(slideRes.board, 1)
 
-        // Step 3: Check loss condition
-        val isLost = newMovesUsed >= state.level.maxMoves || !canMove(finalBoard)
+        // Step 3: Check loss condition after updating bonusMoves and movesUsed
+        val newRemainingMoves = (state.level.maxMoves + newBonusMoves - newMovesUsed).coerceAtLeast(0)
+        val isLost = newRemainingMoves <= 0 || !canMove(finalBoard)
         val status = if (isLost) GameStatus.LOST else GameStatus.PLAYING
 
         return GameState(
@@ -106,7 +123,9 @@ object GameEngine {
             movesUsed = newMovesUsed,
             status = status,
             moveSeq = newMoveSeq,
-            lastFeedback = slideRes.feedback
+            lastFeedback = updatedFeedback,
+            comboCount = newCombo,
+            bonusMoves = newBonusMoves
         )
     }
 

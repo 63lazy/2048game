@@ -220,6 +220,14 @@ fun GameScreen(
                 ) {
                     val feedback = gameState.lastFeedback
                     when {
+                        gameState.moveSeq > 0 && feedback.comboBonusMoves > 0 -> {
+                            Text(
+                                text = "🔥 ${feedback.currentCombo}连击！步数 +${feedback.comboBonusMoves}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFFD96B43)
+                            )
+                        }
                         gameState.moveSeq > 0 && feedback.iceBrokenCount > 0 -> {
                             Text(
                                 text = "❄ 破冰成功！合成 ${feedback.maxMergedValue}",
@@ -233,6 +241,14 @@ fun GameScreen(
                                 text = "✨ 精彩合成 ${feedback.maxMergedValue}！",
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
+                                color = Color(0xFFC97B63)
+                            )
+                        }
+                        gameState.comboCount >= 1 -> {
+                            Text(
+                                text = "🔥 连击 x${gameState.comboCount} (满3加步)",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
                                 color = Color(0xFFC97B63)
                             )
                         }
@@ -353,6 +369,8 @@ fun GameScreen(
                                                 shakeIntensity = 14f
                                                 shakeTrigger++
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            } else if (feedback.comboBonusMoves > 0) {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             } else if (feedback.mergeCount > 0) {
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
@@ -411,7 +429,7 @@ fun GameScreen(
                         onSecondaryClick = onBackToMenu
                     )
                 } else if (gameState.status == GameStatus.LOST) {
-                    val reason = if (gameState.movesUsed >= level.maxMoves) "步数已用尽" else "棋盘已无路可走"
+                    val reason = if (gameState.remainingMoves <= 0) "步数已用尽" else "棋盘已无路可走"
                     StatusOverlay(
                         title = "挑战未成功",
                         message = "$reason\n最终得分: ${gameState.score}",
@@ -549,6 +567,8 @@ private fun getNormalTileBgColor(value: Int): Color {
         128 -> Color(0xFFE6C587)
         256 -> Color(0xFFE0B96C)
         512 -> Color(0xFFDAAD52)
+        1024 -> Color(0xFFD49B35)
+        2048 -> Color(0xFFC2821E)
         else -> Color(0xFF7A9E7E)
     }
 }
