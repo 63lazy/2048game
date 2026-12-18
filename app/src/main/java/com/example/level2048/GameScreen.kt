@@ -1,9 +1,11 @@
 package com.example.level2048
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -32,13 +35,22 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,8 +61,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.random.Random
 
 @Composable
 fun GameScreen(
@@ -77,6 +95,10 @@ fun GameScreen(
     var shakeTrigger by remember { mutableIntStateOf(0) }
     var shakeIntensity by remember { mutableFloatStateOf(0f) }
 
+    var iceBurstSeq by remember { mutableIntStateOf(0) }
+    var iceBurstParticles by remember { mutableStateOf<List<IceShardParticle>>(emptyList()) }
+    val iceBurstProgress = remember { Animatable(0f) }
+
     val currentGameState by rememberUpdatedState(gameState)
     val currentUnlockedCodex by rememberUpdatedState(unlockedCodex)
     val currentOnCodexUnlock by rememberUpdatedState(onCodexUnlock)
@@ -89,6 +111,18 @@ fun GameScreen(
         shakeTrigger = 0
         shakeIntensity = 0f
         newCodexPlant = null
+        iceBurstParticles = emptyList()
+    }
+
+    LaunchedEffect(iceBurstSeq) {
+        if (iceBurstSeq > 0) {
+            iceBurstProgress.snapTo(0f)
+            iceBurstProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 550, easing = LinearEasing)
+            )
+            iceBurstParticles = emptyList()
+        }
     }
 
     LaunchedEffect(shakeTrigger) {
@@ -123,6 +157,7 @@ fun GameScreen(
         boardShakeX.snapTo(0f)
         boardShakeY.snapTo(0f)
         newCodexPlant = null
+        iceBurstParticles = emptyList()
 
         hasReportedEndForSession = false
         analyticsTracker.trackLevelStart(level.id)
@@ -311,7 +346,7 @@ fun GameScreen(
                 }
             }
 
-            // Middle: 4x4 Grid Board (Symmetrical Padding & Aspect Ratio)
+            // Middle: 4x4 Grid Board (Double-layer warm wood frame + recessed slot + particle overlay)
             Box(
                 modifier = Modifier
                     .graphicsLayer {
@@ -320,7 +355,11 @@ fun GameScreen(
                     }
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .background(Color(0xFFD8CFC4), shape = RoundedCornerShape(12.dp))
+                    .background(Color(0xFFC5B6A4), shape = RoundedCornerShape(16.dp))
+                    .border(1.5.dp, Color(0xFFB3A28E), shape = RoundedCornerShape(16.dp))
+                    .padding(6.dp)
+                    .background(Color(0xFFD8CFC4), shape = RoundedCornerShape(11.dp))
+                    .border(1.dp, Color(0xFFC9BEB0), shape = RoundedCornerShape(11.dp))
                     .padding(8.dp)
                     .pointerInput(level.id) {
                         var totalDragX = 0f
@@ -382,6 +421,11 @@ fun GameScreen(
                                             val isLost = nextState.status == GameStatus.LOST
                                             val maxVal = feedback.maxMergedValue
 
+                                            if (isIceBroken) {
+                                                iceBurstParticles = createIceShardBurst(feedback.mergedCells)
+                                                iceBurstSeq++
+                                            }
+
                                             if (isWon && !hasReportedEndForSession) {
                                                 hasReportedEndForSession = true
                                                 analyticsTracker.trackLevelWin(level.id, nextState.remainingMoves, nextState.score)
@@ -440,6 +484,15 @@ fun GameScreen(
                     }
                 }
 
+                // Ice shatter crystal particle overlay (non-intercepting Canvas above grid)
+                if (iceBurstParticles.isNotEmpty() && iceBurstProgress.value < 1f) {
+                    IceCrystalBurstOverlay(
+                        particles = iceBurstParticles,
+                        progress = iceBurstProgress.value,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
                 // Game Dialog Overlays (WON / LOST)
                 if (gameState.status == GameStatus.WON) {
                     StatusOverlay(
@@ -456,7 +509,8 @@ fun GameScreen(
                             }
                         },
                         secondaryButtonText = "返回选关",
-                        onSecondaryClick = onBackToMenu
+                        onSecondaryClick = onBackToMenu,
+                        showCelebrationParticles = true
                     )
                 } else if (gameState.status == GameStatus.LOST) {
                     val reason = if (gameState.remainingMoves <= 0) "步数已用尽" else "棋盘已无路可走"
@@ -528,82 +582,383 @@ private fun GameCell(
         }
     }
 
-    val shape = RoundedCornerShape(6.dp)
-
-    val (bgColor, borderStroke) = when (cell.type) {
-        CellType.EMPTY -> Pair(Color(0xFFE0D6C8), null)
-        CellType.OBSTACLE -> Pair(Color(0xFF6E655F), null)
-        CellType.FROZEN -> Pair(Color(0xFFDCE9EE), BorderStroke(2.dp, Color(0xFF7FA9BA)))
-        CellType.NORMAL -> Pair(getNormalTileBgColor(cell.value), null)
-    }
+    val shape = RoundedCornerShape(7.dp)
 
     Box(
         modifier = modifier
             .graphicsLayer {
                 scaleX = scale.value
                 scaleY = scale.value
-            }
-            .background(color = bgColor, shape = shape)
-            .then(
-                if (borderStroke != null) Modifier.border(borderStroke, shape) else Modifier
-            ),
+            },
         contentAlignment = Alignment.Center
     ) {
         when (cell.type) {
-            CellType.EMPTY -> { /* Render nothing */ }
-            CellType.OBSTACLE -> {
-                Text(
-                    text = "石",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFFEAE2D6)
+            CellType.EMPTY -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFFE0D6C8), shape = shape)
                 )
             }
+            CellType.OBSTACLE -> {
+                CobblestoneTile(modifier = Modifier.fillMaxSize())
+            }
             CellType.FROZEN -> {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "❄",
-                        fontSize = 12.sp,
-                        color = Color(0xFF4A7C91)
-                    )
-                    Text(
-                        text = "${cell.value}",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF2C5668)
-                    )
+                val baseColor = Color(0xFFDCE9EE)
+                val bevelColor = Color(0xFFB1CCD7)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(bevelColor, shape = shape)
+                        .padding(bottom = 3.dp)
+                        .background(baseColor, shape = shape)
+                        .border(BorderStroke(1.5.dp, Color(0xFF7FA9BA)), shape = shape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FrostTextureCanvas(modifier = Modifier.fillMaxSize())
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "❄",
+                            fontSize = 11.sp,
+                            lineHeight = 12.sp,
+                            color = Color(0xFF4A7C91)
+                        )
+                        Text(
+                            text = "${cell.value}",
+                            fontSize = if (cell.value >= 100) 15.sp else 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF2C5668),
+                            maxLines = 1
+                        )
+                    }
                 }
             }
             CellType.NORMAL -> {
+                val bgColor = getNormalTileBgColor(cell.value)
+                val bevelColor = darkenColor(bgColor, 0.18f)
+                val topHighlight = Color.White.copy(alpha = if (cell.value <= 4) 0.45f else 0.25f)
                 val plantName = PlantCodex.getByValue(cell.value)?.name
                 val textColor = getNormalTileTextColor(cell.value)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.padding(horizontal = 2.dp)
+
+                // 3D wooden block body with bottom shadow edge & top highlight rim
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(color = bevelColor, shape = shape)
+                        .padding(bottom = 3.dp)
+                        .background(color = bgColor, shape = shape)
+                        .border(BorderStroke(1.dp, topHighlight), shape = shape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "${cell.value}",
-                        fontSize = getNormalTileFontSize(cell.value),
-                        fontWeight = FontWeight.Bold,
-                        color = textColor,
-                        maxLines = 1
-                    )
+                    // Subtle botanical badge in top-right corner without obstructing center value
                     if (plantName != null) {
-                        Text(
-                            text = plantName,
-                            fontSize = 9.sp,
-                            lineHeight = 10.sp,
-                            color = textColor.copy(alpha = 0.78f),
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                        PlantArtIcon(
+                            value = cell.value,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(3.dp)
+                                .size(14.dp),
+                            alpha = if (cell.value <= 4) 0.28f else 0.30f
                         )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(horizontal = 2.dp)
+                    ) {
+                        Text(
+                            text = "${cell.value}",
+                            fontSize = getNormalTileFontSize(cell.value),
+                            fontWeight = FontWeight.Bold,
+                            color = textColor,
+                            maxLines = 1
+                        )
+                        if (plantName != null) {
+                            Text(
+                                text = plantName,
+                                fontSize = 9.sp,
+                                lineHeight = 10.sp,
+                                color = textColor.copy(alpha = 0.78f),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun CobblestoneTile(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val r = w * 0.14f
+
+        // Bottom 3D stone shadow base
+        drawRoundRect(
+            color = Color(0xFF564E48),
+            topLeft = Offset(0f, h * 0.04f),
+            size = Size(w, h * 0.96f),
+            cornerRadius = CornerRadius(r, r)
+        )
+        // Main cobblestone body
+        drawRoundRect(
+            color = Color(0xFF6E655F),
+            topLeft = Offset.Zero,
+            size = Size(w, h * 0.93f),
+            cornerRadius = CornerRadius(r, r)
+        )
+        // Rounded upper stone facet
+        val facet = Path().apply {
+            moveTo(w * 0.20f, h * 0.14f)
+            lineTo(w * 0.78f, h * 0.12f)
+            quadraticBezierTo(w * 0.88f, h * 0.24f, w * 0.84f, h * 0.64f)
+            quadraticBezierTo(w * 0.56f, h * 0.78f, w * 0.18f, h * 0.70f)
+            quadraticBezierTo(w * 0.12f, h * 0.40f, w * 0.20f, h * 0.14f)
+            close()
+        }
+        drawPath(facet, Color(0xFF7D746D))
+
+        // Top-left stone bevel highlight
+        drawArc(
+            color = Color(0xFF998E86),
+            startAngle = 195f,
+            sweepAngle = 80f,
+            useCenter = false,
+            topLeft = Offset(w * 0.16f, h * 0.14f),
+            size = Size(w * 0.55f, h * 0.42f),
+            style = Stroke(width = (w * 0.03f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
+        )
+
+        // Subtle stone grain fissure & speckles
+        drawLine(
+            color = Color(0xFF524A44),
+            start = Offset(w * 0.28f, h * 0.56f),
+            end = Offset(w * 0.46f, h * 0.47f),
+            strokeWidth = (w * 0.025f).coerceAtLeast(1f),
+            cap = StrokeCap.Round
+        )
+        drawLine(
+            color = Color(0xFF524A44),
+            start = Offset(w * 0.46f, h * 0.47f),
+            end = Offset(w * 0.58f, h * 0.52f),
+            strokeWidth = (w * 0.022f).coerceAtLeast(1f),
+            cap = StrokeCap.Round
+        )
+        drawCircle(Color(0xFF5A524C), radius = w * 0.024f, center = Offset(w * 0.68f, h * 0.30f))
+        drawCircle(Color(0xFF5A524C), radius = w * 0.018f, center = Offset(w * 0.33f, h * 0.32f))
+    }
+}
+
+@Composable
+private fun FrostTextureCanvas(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+
+        // Translucent diagonal ice sheen
+        val sheen = Path().apply {
+            moveTo(w * 0.10f, 0f)
+            lineTo(w * 0.42f, 0f)
+            lineTo(0f, h * 0.42f)
+            lineTo(0f, h * 0.10f)
+            close()
+        }
+        drawPath(sheen, Color.White.copy(alpha = 0.42f))
+
+        val sheen2 = Path().apply {
+            moveTo(w * 0.62f, 0f)
+            lineTo(w * 0.78f, 0f)
+            lineTo(0f, h * 0.78f)
+            lineTo(0f, h * 0.62f)
+            close()
+        }
+        drawPath(sheen2, Color.White.copy(alpha = 0.24f))
+
+        // Delicate 6-armed snowflake watermark behind the ice number
+        val cx = w * 0.77f
+        val cy = h * 0.74f
+        val arm = min(w, h) * 0.15f
+        val flakeColor = Color(0xFF6A9BB0).copy(alpha = 0.45f)
+        val strokeW = (w * 0.022f).coerceAtLeast(1f)
+        for (i in 0 until 6) {
+            val angle = i * (PI / 3.0)
+            val ex = cx + (cos(angle) * arm).toFloat()
+            val ey = cy + (sin(angle) * arm).toFloat()
+            drawLine(flakeColor, Offset(cx, cy), Offset(ex, ey), strokeWidth = strokeW, cap = StrokeCap.Round)
+        }
+    }
+}
+
+private data class IceShardParticle(
+    val startXRatio: Float,
+    val startYRatio: Float,
+    val vxRatio: Float,
+    val vyRatio: Float,
+    val sizeDp: Float,
+    val rotationDeg: Float,
+    val spinDeg: Float,
+    val color: Color
+)
+
+private fun createIceShardBurst(mergedCells: Set<Pair<Int, Int>>): List<IceShardParticle> {
+    val origins = if (mergedCells.isNotEmpty()) mergedCells.toList() else listOf(Pair(1, 1))
+    val colors = listOf(
+        Color(0xFFFFFFFF),
+        Color(0xFFE4F5FC),
+        Color(0xFFB3E0F2),
+        Color(0xFF7FA9BA)
+    )
+    val totalCount = 16
+    val list = ArrayList<IceShardParticle>(totalCount)
+    for (i in 0 until totalCount) {
+        val (r, c) = origins[i % origins.size]
+        val baseAngle = (i.toFloat() / totalCount) * (2f * PI.toFloat()) + (Random.nextFloat() - 0.5f) * 0.4f
+        val speed = 0.16f + Random.nextFloat() * 0.22f
+        list.add(
+            IceShardParticle(
+                startXRatio = (c + 0.5f) / 4f,
+                startYRatio = (r + 0.5f) / 4f,
+                vxRatio = cos(baseAngle) * speed,
+                vyRatio = sin(baseAngle) * speed - 0.08f,
+                sizeDp = 5f + Random.nextFloat() * 5f,
+                rotationDeg = Random.nextFloat() * 360f,
+                spinDeg = (Random.nextFloat() - 0.5f) * 320f,
+                color = colors[i % colors.size]
+            )
+        )
+    }
+    return list
+}
+
+@Composable
+private fun IceCrystalBurstOverlay(
+    particles: List<IceShardParticle>,
+    progress: Float,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val t = progress.coerceIn(0f, 1f)
+        val alpha = (1f - t * t).coerceIn(0f, 1f)
+        val gravity = 0.28f
+        val w = size.width
+        val h = size.height
+
+        for (p in particles) {
+            val px = (p.startXRatio + p.vxRatio * t) * w
+            val py = (p.startYRatio + p.vyRatio * t + 0.5f * gravity * t * t) * h
+            val s = p.sizeDp.dp.toPx() * (1f - t * 0.35f)
+            val rot = p.rotationDeg + p.spinDeg * t
+
+            rotate(degrees = rot, pivot = Offset(px, py)) {
+                val diamond = Path().apply {
+                    moveTo(px, py - s)
+                    lineTo(px + s * 0.62f, py)
+                    lineTo(px, py + s)
+                    lineTo(px - s * 0.62f, py)
+                    close()
+                }
+                drawPath(diamond, p.color.copy(alpha = alpha))
+            }
+        }
+    }
+}
+
+private data class VictoryPetal(
+    val xRatio: Float,
+    val yOffset: Float,
+    val speedY: Float,
+    val swayAmp: Float,
+    val swayFreq: Float,
+    val phase: Float,
+    val sizeDp: Float,
+    val spinSpeed: Float,
+    val isGoldMote: Boolean,
+    val color: Color
+)
+
+@Composable
+private fun VictoryCelebrationParticles(modifier: Modifier = Modifier) {
+    val petals = remember {
+        val colors = listOf(
+            Color(0xFFF6CAD6),
+            Color(0xFFE89BAE),
+            Color(0xFFFCE4EC),
+            Color(0xFFFFE484),
+            Color(0xFFF3C853)
+        )
+        List(26) { idx ->
+            val isGold = idx % 3 == 0
+            VictoryPetal(
+                xRatio = Random.nextFloat(),
+                yOffset = Random.nextFloat(),
+                speedY = 0.14f + Random.nextFloat() * 0.14f,
+                swayAmp = 0.025f + Random.nextFloat() * 0.03f,
+                swayFreq = 1.5f + Random.nextFloat() * 1.8f,
+                phase = Random.nextFloat() * (2f * PI.toFloat()),
+                sizeDp = if (isGold) (3.5f + Random.nextFloat() * 2.5f) else (6f + Random.nextFloat() * 4.5f),
+                spinSpeed = 40f + Random.nextFloat() * 60f,
+                isGoldMote = isGold,
+                color = if (isGold) colors[3 + (idx % 2)] else colors[idx % 3]
+            )
+        }
+    }
+
+    var elapsedSeconds by remember { mutableFloatStateOf(0f) }
+    var startMillis by remember { mutableLongStateOf(-1L) }
+
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            withFrameMillis { frameMs ->
+                if (startMillis < 0L) startMillis = frameMs
+                elapsedSeconds = (frameMs - startMillis) / 1000f
+            }
+        }
+    }
+
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        for (p in petals) {
+            val yFrac = (p.yOffset + elapsedSeconds * p.speedY) % 1.15f - 0.07f
+            val xFrac = p.xRatio + sin(elapsedSeconds * p.swayFreq + p.phase) * p.swayAmp
+            val px = xFrac * w
+            val py = yFrac * h
+            val sz = p.sizeDp.dp.toPx()
+
+            if (p.isGoldMote) {
+                val pulse = 0.45f + 0.35f * sin(elapsedSeconds * 3f + p.phase)
+                drawCircle(
+                    color = p.color.copy(alpha = pulse.coerceIn(0.2f, 0.85f)),
+                    radius = sz,
+                    center = Offset(px, py)
+                )
+            } else {
+                rotate(degrees = elapsedSeconds * p.spinSpeed + p.phase * 57f, pivot = Offset(px, py)) {
+                    drawOval(
+                        color = p.color.copy(alpha = 0.82f),
+                        topLeft = Offset(px - sz * 0.6f, py - sz * 0.4f),
+                        size = Size(sz * 1.2f, sz * 0.8f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun darkenColor(color: Color, factor: Float): Color {
+    val keep = (1f - factor).coerceIn(0f, 1f)
+    return Color(
+        red = color.red * keep,
+        green = color.green * keep,
+        blue = color.blue * keep,
+        alpha = color.alpha
+    )
 }
 
 private fun getNormalTileBgColor(value: Int): Color {
@@ -644,14 +999,19 @@ private fun StatusOverlay(
     primaryButtonText: String,
     onPrimaryClick: () -> Unit,
     secondaryButtonText: String,
-    onSecondaryClick: () -> Unit
+    onSecondaryClick: () -> Unit,
+    showCelebrationParticles: Boolean = false
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.7f), shape = RoundedCornerShape(12.dp)),
+            .background(Color.Black.copy(alpha = 0.68f), shape = RoundedCornerShape(11.dp)),
         contentAlignment = Alignment.Center
     ) {
+        if (showCelebrationParticles) {
+            VictoryCelebrationParticles(modifier = Modifier.fillMaxSize())
+        }
+
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFDF9)),
             border = BorderStroke(1.dp, Color(0xFFE8DFD3)),

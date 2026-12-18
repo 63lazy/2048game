@@ -1,6 +1,7 @@
 package com.example.level2048
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -40,7 +41,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,99 +84,136 @@ fun LevelSelectScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            // Header
+            // Header: Illustrated Banner + Action Pills + Progress Summary
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Action Pill Buttons (Compact top-right row above title so title stays centered and uncluttered)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                // Cozy Desk Art Banner
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(168.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, Color(0xFFE8DFD3)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFFFFDF9))
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        // Plant Codex Pill Button
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(id = R.drawable.banner_cozy_desk),
+                            contentDescription = "2048 拾光书桌插画",
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        // Soft horizontal cream mask on left wall area for crisp title readability
                         Box(
                             modifier = Modifier
-                                .background(Color(0xFFF3F8F3), shape = RoundedCornerShape(20.dp))
-                                .border(1.dp, Color(0xFFC5DAC7), shape = RoundedCornerShape(20.dp))
-                                .clickable { showCodexDialog = true }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "图鉴 $codexUnlockedCount/$codexTotalCount",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF4D7A54)
-                            )
-                        }
-
-                        // Dashboard Pill Button
-                        Box(
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colorStops = arrayOf(
+                                            0.0f to Color(0xEBFAF6F0),
+                                            0.36f to Color(0xB8FAF6F0),
+                                            0.62f to Color(0x28FAF6F0),
+                                            1.0f to Color.Transparent
+                                        )
+                                    )
+                                )
+                        )
+                        Column(
                             modifier = Modifier
-                                .background(Color(0xFFFFFDF9), shape = RoundedCornerShape(20.dp))
-                                .border(1.dp, Color(0xFFE8DFD3), shape = RoundedCornerShape(20.dp))
-                                .clickable {
-                                    statsList = analyticsTracker.getAllStats()
-                                    showDashboardDialog = true
-                                }
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
+                                .align(Alignment.CenterStart)
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.Center
                         ) {
                             Text(
-                                text = "数据看板",
-                                fontSize = 11.sp,
+                                text = "2048 · 拾光",
+                                fontSize = 27.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF4A3F35)
                             )
-                        }
-
-                        // Demo Unlock Pill Button
-                        Box(
-                            modifier = Modifier
-                                .background(
-                                    color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFFFFDF9),
-                                    shape = RoundedCornerShape(20.dp)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFE8DFD3),
-                                    shape = RoundedCornerShape(20.dp)
-                                )
-                                .clickable(onClick = onToggleDemoUnlock)
-                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (isDemoUnlockAll) "全解锁 ON" else "全解锁",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isDemoUnlockAll) Color.White else Color(0xFF8C7E70)
+                                text = "暖木治愈闯关",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = Color(0xFF6B5D4F)
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-                Text(
-                    text = "2048 · 拾光",
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF4A3F35)
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "暖木治愈闯关",
-                    fontSize = 14.sp,
-                    color = Color(0xFF8C7E70)
-                )
+                // Action Pill Buttons Row (between banner and progress summary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Plant Codex Pill Button
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFF3F8F3), shape = RoundedCornerShape(20.dp))
+                            .border(1.dp, Color(0xFFC5DAC7), shape = RoundedCornerShape(20.dp))
+                            .clickable { showCodexDialog = true }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "图鉴 $codexUnlockedCount/$codexTotalCount",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4D7A54)
+                        )
+                    }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                    // Dashboard Pill Button
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFFFFFDF9), shape = RoundedCornerShape(20.dp))
+                            .border(1.dp, Color(0xFFE8DFD3), shape = RoundedCornerShape(20.dp))
+                            .clickable {
+                                statsList = analyticsTracker.getAllStats()
+                                showDashboardDialog = true
+                            }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "数据看板",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF4A3F35)
+                        )
+                    }
+
+                    // Demo Unlock Pill Button
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFFFFDF9),
+                                shape = RoundedCornerShape(20.dp)
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isDemoUnlockAll) Color(0xFF7A9E7E) else Color(0xFFE8DFD3),
+                                shape = RoundedCornerShape(20.dp)
+                            )
+                            .clickable(onClick = onToggleDemoUnlock)
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = if (isDemoUnlockAll) "全解锁 ON" else "全解锁",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isDemoUnlockAll) Color.White else Color(0xFF8C7E70)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Progress Banner Card
                 Card(
@@ -504,7 +545,7 @@ private fun PlantCodexCard(
         ) {
             Box(
                 modifier = Modifier
-                    .size(50.dp)
+                    .size(54.dp)
                     .background(color = badgeBg, shape = CircleShape)
                     .border(
                         width = 1.dp,
@@ -514,20 +555,10 @@ private fun PlantCodexCard(
                 contentAlignment = Alignment.Center
             ) {
                 if (isUnlocked) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = stage.badgeEmoji,
-                            fontSize = 16.sp,
-                            lineHeight = 18.sp
-                        )
-                        Text(
-                            text = "${stage.value}",
-                            fontSize = 10.sp,
-                            lineHeight = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF4A3F35)
-                        )
-                    }
+                    PlantArtIcon(
+                        value = stage.value,
+                        modifier = Modifier.size(36.dp)
+                    )
                 } else {
                     Text(
                         text = "🔒",
@@ -537,8 +568,8 @@ private fun PlantCodexCard(
             }
 
             Text(
-                text = if (isUnlocked) stage.name else "未解锁",
-                fontSize = 13.sp,
+                text = if (isUnlocked) "${stage.value} · ${stage.name}" else "未解锁",
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Bold,
                 color = if (isUnlocked) Color(0xFF4A3F35) else Color(0xFF8C7E70),
                 maxLines = 1,
@@ -642,29 +673,40 @@ private fun LevelCard(
                 }
             }
 
-            // Tag Badge
-            val tagText = when {
-                isCompleted -> "已通关"
-                isUnlocked -> "挑战"
-                else -> "未解锁"
-            }
-            val tagBgColor = when {
-                isCompleted -> Color(0xFF7A9E7E)
-                isUnlocked -> Color(0xFFC97B63)
-                else -> Color(0xFFA89F91)
-            }
-
-            Box(
-                modifier = Modifier
-                    .background(tagBgColor, shape = RoundedCornerShape(20.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = tagText,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
+                PlantArtIcon(
+                    value = level.targetValue,
+                    modifier = Modifier.size(34.dp),
+                    alpha = if (isUnlocked) 1f else 0.45f
                 )
+
+                // Tag Badge
+                val tagText = when {
+                    isCompleted -> "已通关"
+                    isUnlocked -> "挑战"
+                    else -> "未解锁"
+                }
+                val tagBgColor = when {
+                    isCompleted -> Color(0xFF7A9E7E)
+                    isUnlocked -> Color(0xFFC97B63)
+                    else -> Color(0xFFA89F91)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .background(tagBgColor, shape = RoundedCornerShape(20.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = tagText,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
             }
         }
     }
